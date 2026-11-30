@@ -110,6 +110,21 @@ run "defaults" {
     )
     error_message = "The budget should alert the given addresses at 80% actual and 100% forecast spend."
   }
+
+  assert {
+    condition     = length(aws_computeoptimizer_enrollment_status.this) == 1 && aws_computeoptimizer_enrollment_status.this[0].status == "Active"
+    error_message = "The account should be enrolled in Compute Optimizer by default."
+  }
+
+  assert {
+    condition     = length(aws_sns_topic.alerts) == 0 && length(aws_kms_key.alerts) == 0 && length(aws_sns_topic_subscription.alerts_email) == 0
+    error_message = "No alerts topic should be created by default."
+  }
+
+  assert {
+    condition     = output.alerts_topic_arn == null
+    error_message = "alerts_topic_arn should be null without a topic."
+  }
 }
 
 run "overrides" {
@@ -144,6 +159,67 @@ run "overrides" {
       anytrue([for n in aws_budgets_budget.monthly.notification : n.notification_type == "FORECASTED" && n.threshold == 90])
     )
     error_message = "The budget inputs should set the alert thresholds and addresses."
+  }
+}
+
+run "compute_optimizer_off" {
+  command = plan
+
+  variables {
+    enable_compute_optimizer = false
+  }
+
+  assert {
+    condition     = length(aws_computeoptimizer_enrollment_status.this) == 0
+    error_message = "enable_compute_optimizer = false should skip the enrollment."
+  }
+}
+
+run "alerts_topic" {
+  command = plan
+
+  variables {
+    create_alerts_topic = true
+    alerts_emails       = ["a@example.com", "b@example.com"]
+  }
+
+  assert {
+    condition     = aws_sns_topic.alerts[0].name == "example-dev-alerts" && aws_kms_alias.alerts[0].name == "alias/example-dev-alerts"
+    error_message = "The topic should default to <name>-alerts, with a key alias of the same name."
+  }
+
+  assert {
+    condition     = aws_kms_key.alerts[0].enable_key_rotation
+    error_message = "The alerts KMS key should rotate."
+  }
+
+  assert {
+    condition     = toset(keys(aws_sns_topic_subscription.alerts_email)) == toset(["a@example.com", "b@example.com"])
+    error_message = "Each address should get an email subscription, keyed by address."
+  }
+
+  assert {
+    condition     = alltrue([for s in aws_sns_topic_subscription.alerts_email : s.protocol == "email"])
+    error_message = "Subscriptions should use the email protocol."
+  }
+}
+
+run "alerts_topic_name" {
+  command = plan
+
+  variables {
+    create_alerts_topic = true
+    alerts_topic_name   = "fleet-alerts"
+  }
+
+  assert {
+    condition     = aws_sns_topic.alerts[0].name == "fleet-alerts" && aws_kms_alias.alerts[0].name == "alias/fleet-alerts"
+    error_message = "alerts_topic_name should name the topic and its key alias."
+  }
+
+  assert {
+    condition     = length(aws_sns_topic_subscription.alerts_email) == 0
+    error_message = "No subscriptions should be created without addresses."
   }
 }
 

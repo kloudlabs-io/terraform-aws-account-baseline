@@ -62,3 +62,27 @@ variable "cloudtrail_noncurrent_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "enable_compute_optimizer" {
+  description = "Enroll the account in AWS Compute Optimizer. Turn off where the organization's management account enrolls member accounts instead."
+  type        = bool
+  default     = true
+}
+
+variable "create_alerts_topic" {
+  description = "Create an SNS topic for the account's alerts, encrypted with its own KMS key that CloudWatch alarms can use."
+  type        = bool
+  default     = false
+}
+
+variable "alerts_topic_name" {
+  description = "Name of the alerts topic; its KMS key alias is `alias/<topic name>`. Defaults to `<name>-alerts`."
+  type        = string
+  default     = null
+}
+
+variable "alerts_emails" {
+  description = "Email addresses subscribed to the alerts topic. Each must confirm the subscription from the email AWS sends."
+  type        = list(string)
+  default     = []
+}

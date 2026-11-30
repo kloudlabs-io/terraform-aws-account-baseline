@@ -32,3 +32,12 @@ resource "aws_s3_account_public_access_block" "this" {
 resource "aws_guardduty_detector" "this" {
   enable = true
 }
+
+# Instance-type and right-sizing recommendations. Free; it needs a CloudWatch
+# agent memory metric to account for memory. Turn it off where the
+# organization's management account enrolls member accounts instead.
+resource "aws_computeoptimizer_enrollment_status" "this" {
+  count = var.enable_compute_optimizer ? 1 : 0
+
+  status = "Active"
+}
