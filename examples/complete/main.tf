@@ -24,4 +24,15 @@ module "baseline" {
   create_alerts_topic = true
   alerts_topic_name   = "example-dev-alerts"
   alerts_emails       = ["aws-alerts@example.com"]
+
+  enable_daily_snapshots   = true
+  snapshot_target_tags     = { Backup = "daily" }
+  snapshot_time            = "03:00"
+  snapshot_retention_count = 7
+  dlm_role_name            = "example-dev-dlm"
+
+  enable_patch_scan           = true
+  patch_scan_target_tag       = { key = "PatchScan", value = "daily" }
+  patch_scan_schedule         = "cron(0 2 * * ? *)"
+  patch_scan_association_name = "patch-scan-daily"
 }

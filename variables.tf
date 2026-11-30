@@ -86,3 +86,73 @@ variable "alerts_emails" {
   type        = list(string)
   default     = []
 }
+
+variable "enable_daily_snapshots" {
+  description = "Create a Data Lifecycle Manager policy that snapshots every volume tagged with `snapshot_target_tags` once a day."
+  type        = bool
+  default     = false
+}
+
+variable "snapshot_target_tags" {
+  description = "Tags that opt a volume in to the daily snapshots."
+  type        = map(string)
+  default     = { Backup = "daily" }
+}
+
+variable "snapshot_time" {
+  description = "Time of day (UTC, HH:MM) the daily snapshots start."
+  type        = string
+  default     = "03:00"
+
+  validation {
+    condition     = can(regex("^([01][0-9]|2[0-3]):[0-5][0-9]$", var.snapshot_time))
+    error_message = "Use HH:MM, in UTC."
+  }
+}
+
+variable "snapshot_retention_count" {
+  description = "Number of daily snapshots to keep per volume."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.snapshot_retention_count >= 1 && var.snapshot_retention_count <= 1000
+    error_message = "Keep between 1 and 1000 snapshots."
+  }
+}
+
+variable "dlm_role_name" {
+  description = "Name of the IAM role Data Lifecycle Manager uses. Defaults to `<name>-dlm`."
+  type        = string
+  default     = null
+}
+
+variable "enable_patch_scan" {
+  description = "Create a daily Patch Manager compliance scan (`AWS-RunPatchBaseline`, Operation = Scan) of instances tagged with `patch_scan_target_tag`."
+  type        = bool
+  default     = false
+}
+
+variable "patch_scan_target_tag" {
+  description = "Tag that opts an instance in to the patch scan."
+  type = object({
+    key   = string
+    value = string
+  })
+  default = {
+    key   = "PatchScan"
+    value = "daily"
+  }
+}
+
+variable "patch_scan_schedule" {
+  description = "Schedule of the patch scan, as a cron or rate expression in UTC."
+  type        = string
+  default     = "cron(0 2 * * ? *)"
+}
+
+variable "patch_scan_association_name" {
+  description = "Name of the State Manager association that runs the scan."
+  type        = string
+  default     = "patch-scan-daily"
+}

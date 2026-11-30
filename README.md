@@ -6,18 +6,20 @@ For example, a provider that assumes `OrganizationAccountAccessRole` from the ma
 
 ## What it sets up
 
-| Resource                  | Scope       | Setting                                          |
-| ------------------------- | ----------- | ------------------------------------------------ |
-| EBS encryption by default | Region      | On                                               |
-| Instance metadata (IMDS)  | Region      | IMDSv2 required, hop limit 2 by default          |
-| S3 Block Public Access    | Account     | All four settings on                             |
-| GuardDuty detector        | Region      | On                                               |
-| CloudTrail                | All Regions | Multi-Region, log file validation, global events |
-| CloudTrail KMS key        | Region      | Customer-managed, rotation on                    |
-| CloudTrail bucket         | Account     | Versioned, SSE-KMS, TLS only, 365-day expiry     |
-| Monthly cost budget       | Account     | Alerts at 80% actual and 100% forecast spend     |
-| Compute Optimizer         | Account     | Enrolled; optional                               |
-| Alerts SNS topic          | Region      | Optional; own KMS key that CloudWatch can use    |
+| Resource                  | Scope       | Setting                                           |
+| ------------------------- | ----------- | ------------------------------------------------- |
+| EBS encryption by default | Region      | On                                                |
+| Instance metadata (IMDS)  | Region      | IMDSv2 required, hop limit 2 by default           |
+| S3 Block Public Access    | Account     | All four settings on                              |
+| GuardDuty detector        | Region      | On                                                |
+| CloudTrail                | All Regions | Multi-Region, log file validation, global events  |
+| CloudTrail KMS key        | Region      | Customer-managed, rotation on                     |
+| CloudTrail bucket         | Account     | Versioned, SSE-KMS, TLS only, 365-day expiry      |
+| Monthly cost budget       | Account     | Alerts at 80% actual and 100% forecast spend      |
+| Compute Optimizer         | Account     | Enrolled; optional                                |
+| Alerts SNS topic          | Region      | Optional; own KMS key that CloudWatch can use     |
+| Daily EBS snapshots       | Region      | Optional; volumes tagged `Backup = daily`, 7 kept |
+| Patch compliance scan     | Region      | Optional; instances tagged `PatchScan = daily`    |
 
 "Region" means the provider's Region only.
 To cover more Regions with the regional settings, call the module once per Region with a provider alias, or use organization-wide GuardDuty from a delegated administrator account.
@@ -29,11 +31,15 @@ Turn it on with `create_alerts_topic`, and use the `alerts_topic_arn` output as 
 It has its own KMS key because CloudWatch can't publish to a topic encrypted with the AWS-managed `alias/aws/sns` key.
 Email subscribers must confirm from the email AWS sends them.
 
+Daily snapshots and the patch scan are off by default, and select their targets by tag.
+Once they're on, a volume or instance opts in by carrying the tag, so host modules such as [`terraform-aws-agent-host`](https://github.com/kloudlabs-io/terraform-aws-agent-host) don't create account-wide policies themselves.
+The patch scan only records missing patches in Patch Manager; instances install updates themselves, for example with `unattended-upgrades`.
+
 ## Usage
 
 ```hcl
 module "baseline" {
-  source = "github.com/kloudlabs-io/terraform-aws-account-baseline?ref=v1.1.0"
+  source = "github.com/kloudlabs-io/terraform-aws-account-baseline?ref=v1.2.0"
 
   name          = "example-dev"
   budget_limit  = 100
@@ -93,9 +99,12 @@ No modules.
 | [aws_budgets_budget.monthly](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/budgets_budget) | resource |
 | [aws_cloudtrail.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudtrail) | resource |
 | [aws_computeoptimizer_enrollment_status.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/computeoptimizer_enrollment_status) | resource |
+| [aws_dlm_lifecycle_policy.daily](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/dlm_lifecycle_policy) | resource |
 | [aws_ebs_encryption_by_default.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ebs_encryption_by_default) | resource |
 | [aws_ec2_instance_metadata_defaults.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ec2_instance_metadata_defaults) | resource |
 | [aws_guardduty_detector.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_detector) | resource |
+| [aws_iam_role.dlm](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy_attachment.dlm](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 | [aws_kms_alias.alerts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
 | [aws_kms_alias.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
 | [aws_kms_key.alerts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key) | resource |
@@ -109,10 +118,12 @@ No modules.
 | [aws_s3_bucket_versioning.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_versioning) | resource |
 | [aws_sns_topic.alerts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic) | resource |
 | [aws_sns_topic_subscription.alerts_email](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_subscription) | resource |
+| [aws_ssm_association.patch_scan](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_association) | resource |
 | [aws_caller_identity.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
 | [aws_iam_policy_document.alerts_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.cloudtrail_bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.cloudtrail_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_iam_policy_document.dlm_assume](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_partition.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
 | [aws_region.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
 
@@ -130,8 +141,17 @@ No modules.
 | cloudtrail\_noncurrent\_retention\_days | Days to keep noncurrent versions of CloudTrail log files. | `number` | `30` | no |
 | cloudtrail\_retention\_days | Days to keep CloudTrail log files before they expire. | `number` | `365` | no |
 | create\_alerts\_topic | Create an SNS topic for the account's alerts, encrypted with its own KMS key that CloudWatch alarms can use. | `bool` | `false` | no |
+| dlm\_role\_name | Name of the IAM role Data Lifecycle Manager uses. Defaults to `<name>-dlm`. | `string` | `null` | no |
 | enable\_compute\_optimizer | Enroll the account in AWS Compute Optimizer. Turn off where the organization's management account enrolls member accounts instead. | `bool` | `true` | no |
+| enable\_daily\_snapshots | Create a Data Lifecycle Manager policy that snapshots every volume tagged with `snapshot_target_tags` once a day. | `bool` | `false` | no |
+| enable\_patch\_scan | Create a daily Patch Manager compliance scan (`AWS-RunPatchBaseline`, Operation = Scan) of instances tagged with `patch_scan_target_tag`. | `bool` | `false` | no |
 | imds\_hop\_limit | Default IMDSv2 response hop limit for new instances in the Region. 2 lets containers on an instance reach IMDS; 1 doesn't. | `number` | `2` | no |
+| patch\_scan\_association\_name | Name of the State Manager association that runs the scan. | `string` | `"patch-scan-daily"` | no |
+| patch\_scan\_schedule | Schedule of the patch scan, as a cron or rate expression in UTC. | `string` | `"cron(0 2 * * ? *)"` | no |
+| patch\_scan\_target\_tag | Tag that opts an instance in to the patch scan. | ```object({ key = string value = string })``` | ```{ "key": "PatchScan", "value": "daily" }``` | no |
+| snapshot\_retention\_count | Number of daily snapshots to keep per volume. | `number` | `7` | no |
+| snapshot\_target\_tags | Tags that opt a volume in to the daily snapshots. | `map(string)` | ```{ "Backup": "daily" }``` | no |
+| snapshot\_time | Time of day (UTC, HH:MM) the daily snapshots start. | `string` | `"03:00"` | no |
 
 ## Outputs
 
@@ -144,6 +164,8 @@ No modules.
 | cloudtrail\_bucket | Name of the bucket that holds the CloudTrail logs. |
 | cloudtrail\_kms\_key\_arn | ARN of the KMS key that encrypts the CloudTrail logs. |
 | guardduty\_detector\_id | ID of the GuardDuty detector in the provider's Region. |
+| patch\_scan\_target\_tag | Tag that opts an instance in to the patch scan. Null unless `enable_patch_scan` is true. |
+| snapshot\_target\_tags | Tags that opt a volume in to the daily snapshots. Null unless `enable_daily_snapshots` is true. |
 <!-- END_TF_DOCS -->
 
 ## License
