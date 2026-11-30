@@ -32,3 +32,13 @@ output "alerts_kms_key_arn" {
   description = "ARN of the KMS key that encrypts the alerts topic. Null unless `create_alerts_topic` is true."
   value       = one(aws_kms_key.alerts[*].arn)
 }
+
+output "snapshot_target_tags" {
+  description = "Tags that opt a volume in to the daily snapshots. Null unless `enable_daily_snapshots` is true."
+  value       = var.enable_daily_snapshots ? var.snapshot_target_tags : null
+}
+
+output "patch_scan_target_tag" {
+  description = "Tag that opts an instance in to the patch scan. Null unless `enable_patch_scan` is true."
+  value       = var.enable_patch_scan ? var.patch_scan_target_tag : null
+}

@@ -125,6 +125,11 @@ run "defaults" {
     condition     = output.alerts_topic_arn == null
     error_message = "alerts_topic_arn should be null without a topic."
   }
+
+  assert {
+    condition     = length(aws_dlm_lifecycle_policy.daily) == 0 && length(aws_iam_role.dlm) == 0 && length(aws_ssm_association.patch_scan) == 0
+    error_message = "Snapshots and the patch scan should be off by default."
+  }
 }
 
 run "overrides" {
@@ -221,6 +226,70 @@ run "alerts_topic_name" {
     condition     = length(aws_sns_topic_subscription.alerts_email) == 0
     error_message = "No subscriptions should be created without addresses."
   }
+}
+
+run "snapshots_and_patch_scan" {
+  command = plan
+
+  variables {
+    enable_daily_snapshots = true
+    enable_patch_scan      = true
+  }
+
+  assert {
+    condition     = aws_iam_role.dlm[0].name == "example-dev-dlm"
+    error_message = "The DLM role should default to <name>-dlm."
+  }
+
+  assert {
+    condition = (
+      aws_dlm_lifecycle_policy.daily[0].description == "Daily snapshots with 7-day retention" &&
+      aws_dlm_lifecycle_policy.daily[0].policy_details[0].target_tags == tomap({ Backup = "daily" }) &&
+      aws_dlm_lifecycle_policy.daily[0].policy_details[0].schedule[0].create_rule[0].times[0] == "03:00" &&
+      aws_dlm_lifecycle_policy.daily[0].policy_details[0].schedule[0].retain_rule[0].count == 7
+    )
+    error_message = "The DLM policy should snapshot Backup = daily volumes at 03:00 and keep 7."
+  }
+
+  assert {
+    condition = (
+      aws_ssm_association.patch_scan[0].association_name == "patch-scan-daily" &&
+      aws_ssm_association.patch_scan[0].parameters["Operation"] == "Scan" &&
+      aws_ssm_association.patch_scan[0].targets[0].key == "tag:PatchScan" &&
+      aws_ssm_association.patch_scan[0].targets[0].values == tolist(["daily"])
+    )
+    error_message = "The patch scan should only scan instances tagged PatchScan = daily."
+  }
+}
+
+run "snapshot_overrides" {
+  command = plan
+
+  variables {
+    enable_daily_snapshots   = true
+    dlm_role_name            = "dlm-lifecycle"
+    snapshot_retention_count = 14
+    snapshot_target_tags     = { Snapshot = "yes" }
+  }
+
+  assert {
+    condition = (
+      aws_iam_role.dlm[0].name == "dlm-lifecycle" &&
+      aws_dlm_lifecycle_policy.daily[0].description == "Daily snapshots with 14-day retention" &&
+      aws_dlm_lifecycle_policy.daily[0].policy_details[0].target_tags == tomap({ Snapshot = "yes" })
+    )
+    error_message = "The snapshot inputs should set the role name, retention and target tags."
+  }
+}
+
+run "rejects_invalid_snapshot_time" {
+  command = plan
+
+  variables {
+    snapshot_time = "3am"
+  }
+
+  expect_failures = [var.snapshot_time]
 }
 
 run "rejects_invalid_name" {
