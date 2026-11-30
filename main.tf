@@ -1,11 +1,34 @@
-# Replace this placeholder with the module's resources. Keep the files split
-# by concern (network.tf, iam.tf, ...) once the module grows.
+# Security baseline for an AWS account. Regional settings apply to the
+# provider's Region; CloudTrail covers every Region.
 
 data "aws_caller_identity" "this" {}
 
 data "aws_region" "this" {}
 
+data "aws_partition" "this" {}
+
 locals {
-  # Prefix for the names of the resources this module creates
-  name_prefix = "${var.name}-${data.aws_region.this.region}"
+  account_id = data.aws_caller_identity.this.account_id
+}
+
+resource "aws_ebs_encryption_by_default" "this" {
+  enabled = true
+}
+
+resource "aws_ec2_instance_metadata_defaults" "this" {
+  http_tokens = "required"
+
+  # 2 (the default) lets containers on the host reach IMDS
+  http_put_response_hop_limit = var.imds_hop_limit
+}
+
+resource "aws_s3_account_public_access_block" "this" {
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_guardduty_detector" "this" {
+  enable = true
 }
