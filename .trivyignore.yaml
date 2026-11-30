@@ -1,3 +1,11 @@
 # Accepted Trivy findings, each with the reason it's accepted. Any other
 # finding fails pre-commit and CI.
-misconfigurations: []
+#
+# No `paths`: the hook scans each directory on its own, so from
+# examples/complete the module's files are reached through the module call
+# and a path filter wouldn't match. The module has one bucket and one trail.
+misconfigurations:
+  - id: AWS-0089
+    statement: "Accepted: no S3 access logging on the CloudTrail bucket; CloudTrail data is already the audit log"
+  - id: AWS-0162
+    statement: "Accepted: CloudTrail isn't delivered to CloudWatch Logs; the S3 copy is enough for this baseline"

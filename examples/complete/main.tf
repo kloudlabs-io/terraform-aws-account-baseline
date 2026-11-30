@@ -1,11 +1,14 @@
-# Calls the module with every input set. Replace the values with your own.
+# Apply the baseline to the account that the provider's credentials reach.
+# Replace the values below with your own.
 
 provider "aws" {
   region = "eu-central-1"
 }
 
-module "this" {
+module "baseline" {
   source = "../.."
 
-  name = "example"
+  name          = "example-dev"
+  budget_limit  = 100
+  budget_emails = ["aws-alerts@example.com"]
 }

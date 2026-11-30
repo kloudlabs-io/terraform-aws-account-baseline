@@ -1,47 +1,56 @@
-# terraform-aws-module-template
+# terraform-aws-account-baseline
 
-Template for KloudLabs Terraform modules for AWS.
-It holds a placeholder module and the tooling every module repository shares.
+Terraform module that applies a security and cost baseline to one AWS account.
+Call it from the account's own stack, with an `aws` provider whose credentials reach that account.
+For example, a provider that assumes `OrganizationAccountAccessRole` from the management account.
 
-## Start a new module
+## What it sets up
 
-1. Create the repository from this template, named `terraform-aws-<name>` (the Terraform Registry convention)
-   - Repositories and their `main` rulesets are managed in `kloudlabs-infra` (`stacks/github`)
-2. Replace the placeholder in `main.tf`, `variables.tf` and `outputs.tf`
-3. Update `examples/complete` and the tests in `tests/`
-4. Rewrite this README down to the generated section: what the module sets up, and a usage example pinned to a release
-5. Run `pre-commit install`, then `pre-commit run --all-files`
-6. Merge, then tag the first release (`v1.0.0`)
+| Resource                  | Scope       | Setting                                          |
+| ------------------------- | ----------- | ------------------------------------------------ |
+| EBS encryption by default | Region      | On                                               |
+| Instance metadata (IMDS)  | Region      | IMDSv2 required, hop limit 2 by default          |
+| S3 Block Public Access    | Account     | All four settings on                             |
+| GuardDuty detector        | Region      | On                                               |
+| CloudTrail                | All Regions | Multi-Region, log file validation, global events |
+| CloudTrail KMS key        | Region      | Customer-managed, rotation on                    |
+| CloudTrail bucket         | Account     | Versioned, SSE-KMS, TLS only, 365-day expiry     |
+| Monthly cost budget       | Account     | Alerts at 80% actual and 100% forecast spend     |
 
-## What's included
+"Region" means the provider's Region only.
+To cover more Regions with the regional settings, call the module once per Region with a provider alias, or use organization-wide GuardDuty from a delegated administrator account.
 
-| Path                       | Purpose                                                                     |
-| -------------------------- | --------------------------------------------------------------------------- |
-| `.pre-commit-config.yaml`  | Formatting, validation, TFLint, terraform-docs, Trivy, gitleaks and linters |
-| `.github/workflows/ci.yml` | Calls the shared `terraform-module.yml` workflow in `kloudlabs-io/.github`  |
-| `.github/renovate.json5`   | Extends `kloudlabs-io/renovate-config`; also updates pre-commit hooks       |
-| `.terraform-docs.yml`      | Generates the Requirements, Inputs and Outputs sections below               |
-| `.tflint.hcl`              | All Terraform rules, plus the AWS ruleset                                   |
-| `.trivyignore.yaml`        | Accepted Trivy findings, each with a reason                                 |
-| `tests/`                   | `terraform test` files with a mocked AWS provider; no credentials needed    |
-| `examples/complete/`       | A configuration that sets every input                                       |
-
-CI runs the same pre-commit hooks as your local checkout, then `terraform test` and a Conventional Commits check on the PR title.
-The required status check is `ci / checks`.
+The KMS key and bucket policies only let CloudTrail use them for this module's trail, scoped by `aws:SourceArn`.
 
 ## Usage
 
 ```hcl
-module "this" {
-  source = "github.com/kloudlabs-io/terraform-aws-<name>?ref=v1.0.0"
+module "baseline" {
+  source = "github.com/kloudlabs-io/terraform-aws-account-baseline?ref=v1.0.0"
 
-  name = "example"
+  name          = "example-dev"
+  budget_limit  = 100
+  budget_emails = ["aws-alerts@example.com"]
 }
 ```
+
+Pin `ref` to a release tag.
+See [`examples/complete`](examples/complete) for a full configuration.
+
+To adopt the module in a stack that already has these resources under another module name, add `moved` blocks so nothing is recreated.
+
+## Known accepted findings
+
+Trivy reports two LOW findings that this module accepts by design; see [`.trivyignore.yaml`](.trivyignore.yaml):
+
+- `AWS-0089`: no S3 access logging on the CloudTrail bucket
+- `AWS-0162`: CloudTrail isn't delivered to CloudWatch Logs
 
 ## Development
 
 Hooks need Terraform, TFLint, terraform-docs, Trivy, gitleaks and Node.js installed locally; the other hooks install themselves.
+
+Tests in `tests/` run against a mocked AWS provider, so they need no credentials.
 
 ```shell
 pre-commit install
@@ -71,21 +80,48 @@ No modules.
 
 | Name | Type |
 | ---- | ---- |
+| [aws_budgets_budget.monthly](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/budgets_budget) | resource |
+| [aws_cloudtrail.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudtrail) | resource |
+| [aws_ebs_encryption_by_default.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ebs_encryption_by_default) | resource |
+| [aws_ec2_instance_metadata_defaults.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ec2_instance_metadata_defaults) | resource |
+| [aws_guardduty_detector.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_detector) | resource |
+| [aws_kms_alias.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
+| [aws_kms_key.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key) | resource |
+| [aws_s3_account_public_access_block.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_account_public_access_block) | resource |
+| [aws_s3_bucket.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket) | resource |
+| [aws_s3_bucket_lifecycle_configuration.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_lifecycle_configuration) | resource |
+| [aws_s3_bucket_policy.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_policy) | resource |
+| [aws_s3_bucket_public_access_block.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_public_access_block) | resource |
+| [aws_s3_bucket_server_side_encryption_configuration.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration) | resource |
+| [aws_s3_bucket_versioning.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_versioning) | resource |
 | [aws_caller_identity.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
+| [aws_iam_policy_document.cloudtrail_bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_iam_policy_document.cloudtrail_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_partition.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
 | [aws_region.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| name | Name of this instance of the module. Prefixes the names of the resources it creates. | `string` | n/a | yes |
+| budget\_emails | Email addresses that get the budget alerts. | `list(string)` | n/a | yes |
+| budget\_limit | Monthly cost budget in USD. | `number` | n/a | yes |
+| name | Account name. Names the trail, its KMS key alias, its bucket (`<name>-cloudtrail-<account ID>`) and the budget (`<name>-monthly`). | `string` | n/a | yes |
+| budget\_actual\_threshold | Alert when actual spend passes this percentage of the budget. | `number` | `80` | no |
+| budget\_forecast\_threshold | Alert when forecast spend passes this percentage of the budget. | `number` | `100` | no |
+| cloudtrail\_noncurrent\_retention\_days | Days to keep noncurrent versions of CloudTrail log files. | `number` | `30` | no |
+| cloudtrail\_retention\_days | Days to keep CloudTrail log files before they expire. | `number` | `365` | no |
+| imds\_hop\_limit | Default IMDSv2 response hop limit for new instances in the Region. 2 lets containers on an instance reach IMDS; 1 doesn't. | `number` | `2` | no |
 
 ## Outputs
 
 | Name | Description |
 | ---- | ----------- |
-| account\_id | ID of the AWS account the module is applied in. |
-| name\_prefix | Prefix for the names of the resources this module creates. |
+| budget\_name | Name of the monthly cost budget. |
+| cloudtrail\_arn | ARN of the multi-Region trail. |
+| cloudtrail\_bucket | Name of the bucket that holds the CloudTrail logs. |
+| cloudtrail\_kms\_key\_arn | ARN of the KMS key that encrypts the CloudTrail logs. |
+| guardduty\_detector\_id | ID of the GuardDuty detector in the provider's Region. |
 <!-- END_TF_DOCS -->
 
 ## License
