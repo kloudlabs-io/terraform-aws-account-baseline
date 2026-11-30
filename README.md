@@ -16,21 +16,31 @@ For example, a provider that assumes `OrganizationAccountAccessRole` from the ma
 | CloudTrail KMS key        | Region      | Customer-managed, rotation on                    |
 | CloudTrail bucket         | Account     | Versioned, SSE-KMS, TLS only, 365-day expiry     |
 | Monthly cost budget       | Account     | Alerts at 80% actual and 100% forecast spend     |
+| Compute Optimizer         | Account     | Enrolled; optional                               |
+| Alerts SNS topic          | Region      | Optional; own KMS key that CloudWatch can use    |
 
 "Region" means the provider's Region only.
 To cover more Regions with the regional settings, call the module once per Region with a provider alias, or use organization-wide GuardDuty from a delegated administrator account.
 
 The KMS key and bucket policies only let CloudTrail use them for this module's trail, scoped by `aws:SourceArn`.
 
+The alerts topic is off by default.
+Turn it on with `create_alerts_topic`, and use the `alerts_topic_arn` output as the action of CloudWatch alarms.
+It has its own KMS key because CloudWatch can't publish to a topic encrypted with the AWS-managed `alias/aws/sns` key.
+Email subscribers must confirm from the email AWS sends them.
+
 ## Usage
 
 ```hcl
 module "baseline" {
-  source = "github.com/kloudlabs-io/terraform-aws-account-baseline?ref=v1.0.0"
+  source = "github.com/kloudlabs-io/terraform-aws-account-baseline?ref=v1.1.0"
 
   name          = "example-dev"
   budget_limit  = 100
   budget_emails = ["aws-alerts@example.com"]
+
+  create_alerts_topic = true
+  alerts_emails       = ["aws-alerts@example.com"]
 }
 ```
 
@@ -82,10 +92,13 @@ No modules.
 | ---- | ---- |
 | [aws_budgets_budget.monthly](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/budgets_budget) | resource |
 | [aws_cloudtrail.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudtrail) | resource |
+| [aws_computeoptimizer_enrollment_status.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/computeoptimizer_enrollment_status) | resource |
 | [aws_ebs_encryption_by_default.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ebs_encryption_by_default) | resource |
 | [aws_ec2_instance_metadata_defaults.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ec2_instance_metadata_defaults) | resource |
 | [aws_guardduty_detector.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_detector) | resource |
+| [aws_kms_alias.alerts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
 | [aws_kms_alias.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
+| [aws_kms_key.alerts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key) | resource |
 | [aws_kms_key.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key) | resource |
 | [aws_s3_account_public_access_block.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_account_public_access_block) | resource |
 | [aws_s3_bucket.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket) | resource |
@@ -94,7 +107,10 @@ No modules.
 | [aws_s3_bucket_public_access_block.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_public_access_block) | resource |
 | [aws_s3_bucket_server_side_encryption_configuration.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration) | resource |
 | [aws_s3_bucket_versioning.cloudtrail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_versioning) | resource |
+| [aws_sns_topic.alerts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic) | resource |
+| [aws_sns_topic_subscription.alerts_email](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_subscription) | resource |
 | [aws_caller_identity.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
+| [aws_iam_policy_document.alerts_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.cloudtrail_bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.cloudtrail_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_partition.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
@@ -107,16 +123,22 @@ No modules.
 | budget\_emails | Email addresses that get the budget alerts. | `list(string)` | n/a | yes |
 | budget\_limit | Monthly cost budget in USD. | `number` | n/a | yes |
 | name | Account name. Names the trail, its KMS key alias, its bucket (`<name>-cloudtrail-<account ID>`) and the budget (`<name>-monthly`). | `string` | n/a | yes |
+| alerts\_emails | Email addresses subscribed to the alerts topic. Each must confirm the subscription from the email AWS sends. | `list(string)` | `[]` | no |
+| alerts\_topic\_name | Name of the alerts topic; its KMS key alias is `alias/<topic name>`. Defaults to `<name>-alerts`. | `string` | `null` | no |
 | budget\_actual\_threshold | Alert when actual spend passes this percentage of the budget. | `number` | `80` | no |
 | budget\_forecast\_threshold | Alert when forecast spend passes this percentage of the budget. | `number` | `100` | no |
 | cloudtrail\_noncurrent\_retention\_days | Days to keep noncurrent versions of CloudTrail log files. | `number` | `30` | no |
 | cloudtrail\_retention\_days | Days to keep CloudTrail log files before they expire. | `number` | `365` | no |
+| create\_alerts\_topic | Create an SNS topic for the account's alerts, encrypted with its own KMS key that CloudWatch alarms can use. | `bool` | `false` | no |
+| enable\_compute\_optimizer | Enroll the account in AWS Compute Optimizer. Turn off where the organization's management account enrolls member accounts instead. | `bool` | `true` | no |
 | imds\_hop\_limit | Default IMDSv2 response hop limit for new instances in the Region. 2 lets containers on an instance reach IMDS; 1 doesn't. | `number` | `2` | no |
 
 ## Outputs
 
 | Name | Description |
 | ---- | ----------- |
+| alerts\_kms\_key\_arn | ARN of the KMS key that encrypts the alerts topic. Null unless `create_alerts_topic` is true. |
+| alerts\_topic\_arn | ARN of the alerts topic, for alarm actions. Null unless `create_alerts_topic` is true. |
 | budget\_name | Name of the monthly cost budget. |
 | cloudtrail\_arn | ARN of the multi-Region trail. |
 | cloudtrail\_bucket | Name of the bucket that holds the CloudTrail logs. |
