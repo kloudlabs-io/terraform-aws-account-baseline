@@ -63,6 +63,18 @@ run "defaults" {
     error_message = "GuardDuty should be enabled."
   }
 
+  # Upgrading from v1.2.0 must not move or recreate the existing detector:
+  # it stays at aws_guardduty_detector.this, with nothing else added
+  assert {
+    condition     = length(aws_guardduty_detector.other) == 0 && length(aws_guardduty_detector_feature.disabled) == 0
+    error_message = "Only the provider Region's detector should exist by default, with no feature overrides."
+  }
+
+  assert {
+    condition     = keys(output.guardduty_detector_ids) == ["eu-central-1"]
+    error_message = "guardduty_detector_ids should hold only the provider's Region by default."
+  }
+
   assert {
     condition = (
       aws_cloudtrail.this.name == "example-dev" &&
@@ -165,6 +177,68 @@ run "overrides" {
     )
     error_message = "The budget inputs should set the alert thresholds and addresses."
   }
+}
+
+run "guardduty_regions_and_features" {
+  command = plan
+
+  variables {
+    # The provider's Region is listed too, and must not get a second detector
+    guardduty_regions           = ["eu-central-1", "us-east-1", "us-west-2"]
+    guardduty_disabled_features = ["S3_DATA_EVENTS", "EBS_MALWARE_PROTECTION"]
+  }
+
+  assert {
+    condition     = toset(keys(aws_guardduty_detector.other)) == toset(["us-east-1", "us-west-2"])
+    error_message = "Each listed Region other than the provider's should get a detector."
+  }
+
+  assert {
+    condition     = alltrue([for r, d in aws_guardduty_detector.other : d.region == r && d.enable])
+    error_message = "Each extra detector should be enabled, in its own Region."
+  }
+
+  assert {
+    condition = toset(keys(aws_guardduty_detector_feature.disabled)) == toset([
+      "eu-central-1/S3_DATA_EVENTS", "eu-central-1/EBS_MALWARE_PROTECTION",
+      "us-east-1/S3_DATA_EVENTS", "us-east-1/EBS_MALWARE_PROTECTION",
+      "us-west-2/S3_DATA_EVENTS", "us-west-2/EBS_MALWARE_PROTECTION",
+    ])
+    error_message = "Each feature should be turned off in each Region, the provider's included."
+  }
+
+  assert {
+    condition = alltrue([
+      for k, f in aws_guardduty_detector_feature.disabled :
+      f.status == "DISABLED" && k == "${f.region}/${f.name}"
+    ])
+    error_message = "Each feature override should be DISABLED, in the Region its key names."
+  }
+
+  assert {
+    condition     = toset(keys(output.guardduty_detector_ids)) == toset(["eu-central-1", "us-east-1", "us-west-2"])
+    error_message = "guardduty_detector_ids should hold every Region with a detector."
+  }
+}
+
+run "rejects_invalid_guardduty_region" {
+  command = plan
+
+  variables {
+    guardduty_regions = ["Frankfurt"]
+  }
+
+  expect_failures = [var.guardduty_regions]
+}
+
+run "rejects_invalid_guardduty_feature" {
+  command = plan
+
+  variables {
+    guardduty_disabled_features = ["s3 data events"]
+  }
+
+  expect_failures = [var.guardduty_disabled_features]
 }
 
 run "compute_optimizer_off" {

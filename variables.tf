@@ -156,3 +156,27 @@ variable "patch_scan_association_name" {
   type        = string
   default     = "patch-scan-daily"
 }
+
+variable "guardduty_regions" {
+  description = "Regions to run a GuardDuty detector in. The provider's Region always gets one, listed or not."
+  type        = set(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for r in var.guardduty_regions : can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", r))])
+    error_message = "Each entry must be a Region name, such as eu-central-1."
+  }
+}
+
+variable "guardduty_disabled_features" {
+  description = "GuardDuty protection plans to turn off in every detector the module manages, such as `S3_DATA_EVENTS` or `EBS_MALWARE_PROTECTION`. The default, `[]`, keeps GuardDuty's defaults, which turn most plans on."
+  type        = set(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for f in var.guardduty_disabled_features : can(regex("^[A-Z0-9_]+$", f))])
+    error_message = "Each entry must be a GuardDuty feature name, such as S3_DATA_EVENTS."
+  }
+}

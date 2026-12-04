@@ -21,6 +21,16 @@ module "baseline" {
 
   enable_compute_optimizer = true
 
+  # Core GuardDuty analysis only, in two Regions
+  guardduty_regions = ["eu-central-1", "us-east-1"]
+  guardduty_disabled_features = [
+    "S3_DATA_EVENTS",
+    "EKS_AUDIT_LOGS",
+    "EBS_MALWARE_PROTECTION",
+    "RDS_LOGIN_EVENTS",
+    "LAMBDA_NETWORK_LOGS",
+  ]
+
   create_alerts_topic = true
   alerts_topic_name   = "example-dev-alerts"
   alerts_emails       = ["aws-alerts@example.com"]
