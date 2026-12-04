@@ -29,10 +29,6 @@ resource "aws_s3_account_public_access_block" "this" {
   restrict_public_buckets = true
 }
 
-resource "aws_guardduty_detector" "this" {
-  enable = true
-}
-
 # Instance-type and right-sizing recommendations. Free; it needs a CloudWatch
 # agent memory metric to account for memory. Turn it off where the
 # organization's management account enrolls member accounts instead.

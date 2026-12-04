@@ -11,7 +11,7 @@ For example, a provider that assumes `OrganizationAccountAccessRole` from the ma
 | EBS encryption by default | Region      | On                                                |
 | Instance metadata (IMDS)  | Region      | IMDSv2 required, hop limit 2 by default           |
 | S3 Block Public Access    | Account     | All four settings on                              |
-| GuardDuty detector        | Region      | On                                                |
+| GuardDuty detectors       | Regions     | On; optional extra Regions and plans turned off   |
 | CloudTrail                | All Regions | Multi-Region, log file validation, global events  |
 | CloudTrail KMS key        | Region      | Customer-managed, rotation on                     |
 | CloudTrail bucket         | Account     | Versioned, SSE-KMS, TLS only, 365-day expiry      |
@@ -22,7 +22,25 @@ For example, a provider that assumes `OrganizationAccountAccessRole` from the ma
 | Patch compliance scan     | Region      | Optional; instances tagged `PatchScan = daily`    |
 
 "Region" means the provider's Region only.
-To cover more Regions with the regional settings, call the module once per Region with a provider alias, or use organization-wide GuardDuty from a delegated administrator account.
+To cover more Regions with the other regional settings, call the module once per Region with a provider alias, or use organization-wide GuardDuty from a delegated administrator account.
+
+GuardDuty runs in the provider's Region and in each Region listed in `guardduty_regions`, with no provider aliases.
+A detector created without `features` gets most of GuardDuty's optional protection plans, such as S3 data events and EBS malware scanning, and each bills after its 30-day trial.
+To run core analysis only (CloudTrail management events, VPC flow logs and DNS logs), turn the plans off with `guardduty_disabled_features`:
+
+```hcl
+  guardduty_regions = ["eu-central-1", "us-east-1"]
+  guardduty_disabled_features = [
+    "S3_DATA_EVENTS",
+    "EKS_AUDIT_LOGS",
+    "EBS_MALWARE_PROTECTION",
+    "RDS_LOGIN_EVENTS",
+    "LAMBDA_NETWORK_LOGS",
+  ]
+```
+
+Removing a name from `guardduty_disabled_features` doesn't turn the plan back on; turn it on in GuardDuty.
+The provider Region's detector keeps its address, `aws_guardduty_detector.this`, so upgrading from v1.2.0 or adding Regions doesn't move or recreate it.
 
 The KMS key and bucket policies only let CloudTrail use them for this module's trail, scoped by `aws:SourceArn`.
 
@@ -39,7 +57,7 @@ The patch scan only records missing patches in Patch Manager; instances install 
 
 ```hcl
 module "baseline" {
-  source = "github.com/kloudlabs-io/terraform-aws-account-baseline?ref=v1.2.0"
+  source = "github.com/kloudlabs-io/terraform-aws-account-baseline?ref=v1.3.0"
 
   name          = "example-dev"
   budget_limit  = 100
@@ -102,7 +120,9 @@ No modules.
 | [aws_dlm_lifecycle_policy.daily](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/dlm_lifecycle_policy) | resource |
 | [aws_ebs_encryption_by_default.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ebs_encryption_by_default) | resource |
 | [aws_ec2_instance_metadata_defaults.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ec2_instance_metadata_defaults) | resource |
+| [aws_guardduty_detector.other](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_detector) | resource |
 | [aws_guardduty_detector.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_detector) | resource |
+| [aws_guardduty_detector_feature.disabled](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_detector_feature) | resource |
 | [aws_iam_role.dlm](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role_policy_attachment.dlm](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 | [aws_kms_alias.alerts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
@@ -145,6 +165,8 @@ No modules.
 | enable\_compute\_optimizer | Enroll the account in AWS Compute Optimizer. Turn off where the organization's management account enrolls member accounts instead. | `bool` | `true` | no |
 | enable\_daily\_snapshots | Create a Data Lifecycle Manager policy that snapshots every volume tagged with `snapshot_target_tags` once a day. | `bool` | `false` | no |
 | enable\_patch\_scan | Create a daily Patch Manager compliance scan (`AWS-RunPatchBaseline`, Operation = Scan) of instances tagged with `patch_scan_target_tag`. | `bool` | `false` | no |
+| guardduty\_disabled\_features | GuardDuty protection plans to turn off in every detector the module manages, such as `S3_DATA_EVENTS` or `EBS_MALWARE_PROTECTION`. The default, `[]`, keeps GuardDuty's defaults, which turn most plans on. | `set(string)` | `[]` | no |
+| guardduty\_regions | Regions to run a GuardDuty detector in. The provider's Region always gets one, listed or not. | `set(string)` | `[]` | no |
 | imds\_hop\_limit | Default IMDSv2 response hop limit for new instances in the Region. 2 lets containers on an instance reach IMDS; 1 doesn't. | `number` | `2` | no |
 | patch\_scan\_association\_name | Name of the State Manager association that runs the scan. | `string` | `"patch-scan-daily"` | no |
 | patch\_scan\_schedule | Schedule of the patch scan, as a cron or rate expression in UTC. | `string` | `"cron(0 2 * * ? *)"` | no |
@@ -164,6 +186,7 @@ No modules.
 | cloudtrail\_bucket | Name of the bucket that holds the CloudTrail logs. |
 | cloudtrail\_kms\_key\_arn | ARN of the KMS key that encrypts the CloudTrail logs. |
 | guardduty\_detector\_id | ID of the GuardDuty detector in the provider's Region. |
+| guardduty\_detector\_ids | IDs of the GuardDuty detectors, by Region, including the provider's Region. |
 | patch\_scan\_target\_tag | Tag that opts an instance in to the patch scan. Null unless `enable_patch_scan` is true. |
 | snapshot\_target\_tags | Tags that opt a volume in to the daily snapshots. Null unless `enable_daily_snapshots` is true. |
 <!-- END_TF_DOCS -->

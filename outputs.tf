@@ -18,6 +18,11 @@ output "guardduty_detector_id" {
   value       = aws_guardduty_detector.this.id
 }
 
+output "guardduty_detector_ids" {
+  description = "IDs of the GuardDuty detectors, by Region, including the provider's Region."
+  value       = local.guardduty_detector_ids
+}
+
 output "budget_name" {
   description = "Name of the monthly cost budget."
   value       = aws_budgets_budget.monthly.name
